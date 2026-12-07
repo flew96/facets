@@ -4,6 +4,7 @@
 import { N, ZERO, ONE, parseNum, rootOf, sqrtNum, sumVals, fmtVal, fmtNum, fmtApprox, valToNumber, isPlain, unitStr } from '../math/num.js';
 import { add, sub, scale, dot, cross, det, len2, lerp, isZeroVec, eqVec, toFloat, solve, rank } from '../math/vec.js';
 import { polygonArea, facesVolume } from './solids.js';
+import { crossRegistry, markCrossings } from './cross.js';
 
 /** Инструменты: сколько точек нужно выбрать и что каждая означает */
 export const TOOLS = {
@@ -46,10 +47,22 @@ export function refsOf(item) {
 }
 export const ownerOf = (ref) => (ref[0] === 'v' ? null : ref.split(':')[0]);
 
+/**
+ * Все построения, от которых зависит точка по ссылке. У точки пересечения («i5:x/l0/i2#l0»,
+ * см. cross.js) их два: то, что её отметило, и то, с чем оно пересеклось.
+ */
+export function ownersOf(ref) {
+  const own = ownerOf(ref);
+  if (!own) return [];
+  const rest = ref.slice(own.length + 1);
+  if (!rest.startsWith('x/')) return [own];
+  return [own, ...rest.slice(2).split('/').filter((t) => t.includes('#')).map((t) => t.slice(0, t.lastIndexOf('#')))];
+}
+
 /** id построения и всех построений, которые от него зависят */
 export function withDependents(items, id) {
   const dead = new Set([id]);
-  for (const it of items) if (refsOf(it).some((r) => dead.has(ownerOf(r)))) dead.add(it.id);
+  for (const it of items) if (refsOf(it).some((r) => ownersOf(r).some((o) => dead.has(o)))) dead.add(it.id);
   return dead;
 }
 
@@ -92,13 +105,17 @@ export function evaluate(solid, items, handlers = EVAL) {
     },
   };
 
+  ctx.cross = crossRegistry(solid);
   for (const it of items) {
     let res;
     try {
       if (!handlers[it.kind]) throw new Error('Это построение неприменимо к выбранной фигуре.');
       res = handlers[it.kind](it, ctx);
     } catch (e) { res = { error: e.message }; }
-    ctx.results.set(it.id, { rows: [], notes: [], draw: {}, ...res });
+    const full = { rows: [], notes: [], draw: {}, ...res };
+    // где построение пересекает рёбра, грани и прежние построения — сразу ставим точки
+    try { markCrossings(it, ctx, full, POINT_POOL); } catch { /* без точек пересечения построение всё равно верно */ }
+    ctx.results.set(it.id, full);
   }
   return ctx;
 }

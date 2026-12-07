@@ -78,3 +78,11 @@ test('отсечь часть фигуры: половина единичног�
   assert.ok(part.verts.every((p) => p[0] >= 0.5 - 1e-12));
   assert.ok(part.inside([0.9, 0.5, 0.5]) && !part.inside([0.1, 0.5, 0.5]));
 });
+
+test('ссылка на точку пересечения: построение остаётся, только если есть оба пересекающихся', () => {
+  const spec = ex(0).spec;
+  const a = { id: 'a', kind: 'dist', refs: ['v0', 'v2'] }, b = { id: 'b', kind: 'dist', refs: ['v1', 'v3'] };
+  const u = { id: 'u', kind: 'dist', refs: ['v6', 'b:x/l0/a#l0'] };
+  assert.equal(validState({ spec, items: [a, b, u], seq: 5 }).dropped, 0);
+  assert.equal(validState({ spec, items: [b, u], seq: 5 }).dropped, 1);
+});

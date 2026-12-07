@@ -7,7 +7,7 @@
 //    программа обещает точные ответы.
 import { Num, N, ONE, approxMode, parseNum, parseDim, parseQty, sqrtNum, valToNumber, fmtNum, fmtVal, fmtApprox, unitStr } from '../math/num.js';
 import { KINDS, SCALARS, DEFAULT_PARAMS, buildSolid, specUnit } from './solids.js';
-import { evaluate, refsOf, ownerOf } from './construct.js';
+import { evaluate, refsOf, ownersOf } from './construct.js';
 
 /** Неизвестное «значение буквы-масштаба» (для фигур, заданных буквой) */
 export const UNIT = '@unit';
@@ -158,7 +158,7 @@ export function relevantItems(items, conds) {
   const need = new Set(conds.filter((c) => c.target.src === 'item').map((c) => c.target.id));
   for (let i = items.length - 1; i >= 0; i--) {
     if (!need.has(items[i].id)) continue;
-    for (const r of refsOf(items[i])) { const o = ownerOf(r); if (o) need.add(o); }
+    for (const r of refsOf(items[i])) for (const o of ownersOf(r)) need.add(o);
   }
   return items.filter((it) => need.has(it.id));
 }

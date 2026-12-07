@@ -1,7 +1,7 @@
 // Состояние задачи: проверка того, что пришло из ссылки, файла или localStorage, и упаковка в ссылку.
 // Здесь нет обращений к DOM — модуль проверяется тестами в Node.
 import { KINDS } from '../geom/solids.js';
-import { ownerOf } from '../geom/construct.js';
+import { ownersOf } from '../geom/construct.js';
 
 export const VERSION = 1;
 export const DEFAULT_OPTS = { alpha: 0.1, hidden: true, labels: true };
@@ -26,7 +26,7 @@ function cleanItems(items) {
       && (it.refs === undefined || (Array.isArray(it.refs) && it.refs.every(isStr)))
       && (it.def === undefined || isObj(it.def))
       && (it.kind !== 'point' || (isStr(it.name) && isObj(it.def)))
-      && (it.refs || []).every((r) => { const o = ownerOf(r); return o === null || ids.has(o); });
+      && (it.refs || []).every((r) => ownersOf(r).every((o) => ids.has(o)));
     if (ok) { kept.push(it); ids.add(it.id); } else dropped++;
   }
   return { items: kept, ids, dropped };

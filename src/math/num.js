@@ -26,6 +26,8 @@ export function approxMode(fn) {
   loose = true;
   try { return fn(); } finally { loose = was; }
 }
+/** Включён ли сейчас приближённый режим (тогда проверка на ноль ненадёжна) */
+export const inApproxMode = () => loose;
 
 // Разложение n > 0 на простые: Map<простое, показатель>
 function factor(n) {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { N, parseNum, parseDim, unitStr, sqrtNum, fmtNum, fmtVal, rootOf, sumVals } from '../src/math/num.js';
 import { buildSolid, defaultSpec, specUnit } from '../src/geom/solids.js';
 import { evaluate } from '../src/geom/construct.js';
+import { dot } from '../src/math/vec.js';
 
 const P = parseNum;
 const solid = (kind, p = {}, extra = {}) => buildSolid({ ...defaultSpec(kind), ...extra, p: { ...defaultSpec(kind).p, ...p } });
@@ -522,4 +523,49 @@ test('задача: SABC, AB = 30, SA = 28, плоскость через MN ⟂
   ]);
   assert.match(r2('a').error, /параллельна/);
   assert.equal(rows(r2('b'))['Объём'], '8/3'); // основание — вся грань ABCD
+});
+
+test('точки пересечения ставятся сами: прямая с прямой, прямая с плоскостью', async () => {
+  const { withDependents, ownersOf } = await import('../src/geom/construct.js');
+  const { relevantItems } = await import('../src/geom/fit.js');
+  const S = solid('cube', { a: '2' });
+  const seg = (id, a, b) => ({ id, kind: 'dist', refs: [v(S, a), v(S, b)] });
+  const O = 'b:x/l0/a#l0'; // точка, которую BD отметило на AC
+  const items = [seg('a', 'A', 'C'), seg('b', 'B', 'D'), { id: 's', kind: 'section', refs: [v(S, 'A₁'), v(S, 'B'), v(S, 'D')] }, seg('g', 'A', 'C₁'),
+    { id: 'u', kind: 'dist', refs: [v(S, 'C₁'), O] }];
+  const ctx = evaluate(S, items);
+  const auto = [...new Set(ctx.points.values())].filter((p) => p.auto);
+  const at = (p) => p.pos.map((x) => fmtNum(x)).join('; ');
+  const center = ctx.points.get(O), A = S.verts[S.names.indexOf('A')], C1 = S.verts[S.names.indexOf('C₁')];
+  // диагонали грани пересекаются в её центре — середине AC
+  assert.equal(at(center), [0, 1, 2].map((i) => fmtNum(A[i].add(S.verts[S.names.indexOf('C')][i]).div(N(2)))).join('; '));
+  assert.match(ctx.results.get('b').notes.at(-1), new RegExp(`${center.name} = BD ∩ AC`));
+  // диагональ куба AC₁ пересекает плоскость A₁BD в трети своей длины от A
+  const third = auto.find((p) => p !== center);
+  assert.equal(auto.length, 2);
+  assert.equal(at(third), [0, 1, 2].map((i) => fmtNum(A[i].add(C1[i].sub(A[i]).div(N(3))))).join('; '));
+  assert.match(ctx.results.get('g').notes.at(-1), /AC₁ ∩ \(A₁BD\)/);
+  // от точки пересечения можно строить дальше: C₁O = √6 при ребре 2
+  assert.equal(rows(ctx.results.get('u'))['Длина'], '√6');
+  // точка зависит от обоих отрезков
+  assert.deepEqual(ownersOf(O), ['b', 'a']);
+  assert.ok(withDependents(items, 'a').has('u'));
+  assert.deepEqual(relevantItems(items, [{ target: { src: 'item', id: 'u' } }]).map((it) => it.id), ['a', 'b', 'u']);
+  // скрещивающиеся прямые и прямые с общей вершиной новых точек не дают
+  const none = evaluate(S, [seg('p', 'A', 'B₁'), seg('q', 'B', 'C₁'), seg('r', 'A', 'C')]);
+  assert.equal([...new Set(none.points.values())].filter((p) => p.auto).length, 0);
+});
+
+test('точка пересечения на продолжении: перпендикуляр выходит из фигуры через грань', () => {
+  // H — основание перпендикуляра из B на (SAD) — лежит вне пирамиды; отрезок HC входит в неё через грань
+  const S = solid('pyramid', { a: '4', h: '6' }, { base: 'sq' });
+  const ctx = evaluate(S, [{ id: 'p', kind: 'perpPlane', refs: [v(S, 'B'), v(S, 'S'), v(S, 'A'), v(S, 'D')] }, { id: 'd', kind: 'dist', refs: ['p:H', v(S, 'C')] }]);
+  const auto = [...new Set(ctx.points.values())].filter((x) => x.auto);
+  assert.equal(auto.length, 1);
+  assert.match(ctx.results.get('d').notes.at(-1), /HC ∩ \(ABS\)/);
+  for (const p of auto) {
+    // каждая отмеченная точка лежит на HC и на поверхности фигуры
+    assert.ok(S.planes.some((pl) => dot(pl.n, p.pos).eq(pl.d)));
+    assert.ok(S.planes.every((pl) => dot(pl.n, p.pos).cmp(pl.d) <= 0));
+  }
 });

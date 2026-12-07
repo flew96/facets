@@ -155,6 +155,21 @@ label.ratio { font: 13px system-ui, sans-serif; color: var(--muted); }
   body { grid-template-columns: 1fr; grid-template-rows: none; height: auto; }
   .stage { order: -1; height: 70vh; }
   .side { border: none; border-top: 1px solid var(--line); }
+  /* подсказка инструмента — над чертежом, а не поверх него: на узком экране она закрывала фигуру */
+  .hint {
+    position: static; flex: none; border-width: 0 0 1px; border-radius: 0; box-shadow: none;
+    padding: 6px 10px; gap: 4px 6px; font-size: 13px; line-height: 1.35;
+  }
+  .hint .fine { font-size: 11.5px; }
+  .hint button { padding: 3px 10px; }
+}
+/* телефон боком: чертёж и так низкий — оставляем в подсказке самое нужное */
+@media (max-width: 980px) and (max-height: 520px) {
+  .hint .how { display: none; }
+}
+/* без клавиатуры подсказка про Esc не нужна */
+@media (hover: none) {
+  .hint .esc { display: none; }
 }
 
 .field input[type=range] { padding: 0; border: none; background: none; height: 18px; accent-color: var(--accent); }

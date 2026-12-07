@@ -1,7 +1,7 @@
 import { fmtNum, fmtVal, fmtApprox, valToNumber, isPlain, parseNum, parseDim, unitStr } from '../math/num.js';
 import { toFloat } from '../math/vec.js';
 import { KINDS, BASES, SCALARS, DEFAULT_PARAMS, buildSolid, defaultSpec, specUnit, parseNames, relabel, harmonize } from '../geom/solids.js';
-import { TOOLS, POINT_POOL, evaluate, withDependents } from '../geom/construct.js';
+import { TOOLS, POINT_POOL, evaluate, withDependents, refsOf } from '../geom/construct.js';
 import { roundTools, roundToolGroups, evaluateRound, ANGLE_STEP } from '../geom/round.js';
 import { buildTrace } from '../geom/trace.js';
 import { explain } from '../geom/explain.js';
@@ -113,7 +113,7 @@ function buildScene() {
   });
   const colorOf = (id) => COLORS[(state.items.find((it) => it.id === id)?.color ?? 0) % COLORS.length];
   const layers = [];
-  let hiddenNames = null;
+  let hiddenNames = null, building = null;
   for (const it of state.items) {
     const res = ctx.results.get(it.id), dr = res.draw;
     if (it.hide || !dr) continue;
@@ -128,6 +128,7 @@ function buildScene() {
       if (cur.final) L.segs.push(...dr.segs.map((s) => ({ a: F(s.a), b: F(s.b), cls: s.cls })));
       const found = new Set(cur.found);
       hiddenNames = new Set(res.section.names.filter((nm) => !found.has(nm)));
+      if (!cur.final) building = it.id;
     } else {
       L.segs = (dr.segs || []).map((s) => ({ a: F(s.a), b: F(s.b), cls: s.cls }));
       L.polys = (dr.polys || []).map((p) => ({ pts: p.pts.map(F), cls: p.cls }));
@@ -139,8 +140,14 @@ function buildScene() {
     layers.push(L);
   }
   const picked = new Set(ui.picked.map((r) => ctx.points.get(r)));
+  // Точка пересечения не висит в воздухе: если одно из пересекающихся построений скрыто
+  // (или сечение ещё строится по шагам), её не показываем — кроме тех, на которые опираются другие построения
+  const hiddenIds = new Set(state.items.filter((it) => it.hide).map((it) => it.id));
+  if (building) hiddenIds.add(building);
+  const usedPts = new Set(state.items.flatMap(refsOf).map((r) => ctx.points.get(r)));
   let points = [...new Set(ctx.points.values())]
     .filter((p) => !(hiddenNames && p.role === 'derived' && hiddenNames.has(p.name)))
+    .filter((p) => !p.auto || usedPts.has(p) || !p.auto.some((id) => hiddenIds.has(id)))
     .map((p) => ({ ref: p.ref, name: p.name, p: F(p.pos), role: p.role, sel: picked.has(p), color: p.item ? colorOf(p.item) : null }));
   const scene = { verts, faces: solid.faces, edges: solid.edges, planes, layers, points, names: solid.names, radius: Math.max(...verts.map((v) => Math.hypot(...v))) };
   if (solid.round) {
@@ -393,10 +400,10 @@ function renderHint() {
     const how = view.scene?.locked ? 'существующая точка (пока часть фигуры отсечена, новые точки не ставятся)'
       : solid.round ? (solid.shape === 'ball' ? 'отмеченная точка или точка экватора' : 'отмеченная точка, точка окружности основания или точка на образующей')
         : plane ? 'три точки по очереди — или один клик по грани либо по готовому сечению' : 'вершина, точка на ребре или на грани';
-    what = `Выберите: <b>${plane ? 'плоскость' : tool.slots[ui.picked.length]}</b> <span class="fine">(${ui.picked.length + 1} из ${tool.slots.length}) — ${how}</span>`;
+    what = `Выберите: <b>${plane ? 'плоскость' : tool.slots[ui.picked.length]}</b> <span class="fine">(${ui.picked.length + 1} из ${tool.slots.length})<span class="how"> — ${how}</span></span>`;
   }
   el.hidden = false;
-  el.innerHTML = `<strong>${esc(tool.title)}.</strong> ${what} ${chips}<button data-act="cancel">Готово · Esc</button>`;
+  el.innerHTML = `<strong>${esc(tool.title)}.</strong> ${what} ${chips}<button data-act="cancel">Готово<span class="esc"> · Esc</span></button>`;
 }
 
 // ─────────────────────────────── результаты ───────────────────────────────

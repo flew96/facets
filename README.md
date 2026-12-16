@@ -79,3 +79,5 @@ npm run lint
 ## Лицензия
 
 [MIT](LICENSE)
+
+Шрифт интерфейса — [Golos Text](https://github.com/googlefonts/golos-text), лежит в `src/ui/fonts` и распространяется по своей лицензии [SIL OFL 1.1](src/ui/fonts/OFL.txt).

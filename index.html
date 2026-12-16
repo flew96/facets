@@ -4,16 +4,22 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Грани — конструктор по стереометрии</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='rgb(27,28,31)' stroke-width='1.6' stroke-linejoin='round'><style>@media (prefers-color-scheme: dark){*{stroke:rgb(236,236,238)}.f{fill:rgb(236,236,238)}}</style><path d='M12 2.5 20.5 7.25v9.5L12 21.5l-8.5-4.75v-9.5zM12 12 3.5 7.25M12 12v9.5'/><path class='f' fill='rgb(27,28,31)' d='M12 12l8.5-4.75v9.5L12 21.5z'/></svg>">
+  <link rel="preload" href="src/ui/fonts/golos-text-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="src/ui/style.css">
 </head>
 <body>
   <aside class="side left">
-    <header class="brand row">
+    <header class="brand">
+      <svg class="logo" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 2.5 20.5 7.25v9.5L12 21.5l-8.5-4.75v-9.5zM12 12 3.5 7.25M12 12v9.5"/>
+        <path d="M12 12l8.5-4.75v9.5L12 21.5z" fill="currentColor"/>
+      </svg>
       <div>
         <h1>Грани</h1>
         <p>конструктор по стереометрии</p>
       </div>
-      <button id="feedback" class="feedback" title="Сообщить о баге или предложить улучшение">Баг / идея</button>
+      <button id="feedback" class="ghost small" title="Сообщить о баге или предложить улучшение">Баг / идея</button>
     </header>
     <section>
       <select id="examples" aria-label="Примеры задач"></select>
@@ -36,27 +42,31 @@
   </aside>
 
   <main class="stage">
-    <div id="hint" class="hint" hidden></div>
-    <svg id="view" role="img" aria-label="Чертёж фигуры"></svg>
+    <div class="sheet">
+      <div id="hint" class="hint" hidden></div>
+      <svg id="view" role="img" aria-label="Чертёж фигуры"></svg>
+      <p class="gesture">Тяните — вращение, колесо — масштаб</p>
+      <div id="toast" class="toast" role="status" hidden></div>
+    </div>
     <div class="viewbar">
       <label title="Насколько плотно закрашены грани">Грани
         <input id="alpha" type="range" min="0" max="0.9" step="0.02">
       </label>
-      <label><input id="hidden" type="checkbox"> невидимые линии</label>
-      <label><input id="labels" type="checkbox"> подписи</label>
-      <button id="home">Исходный вид</button>
-      <button id="show-net">Развёртка</button>
-      <button id="export-svg" title="Сохранить чертёж как картинку SVG">Картинка</button>
-      <span class="fine">тяните — вращение, колесо — масштаб</span>
+      <label><input id="hidden" type="checkbox"> Невидимые линии</label>
+      <label><input id="labels" type="checkbox"> Подписи</label>
+      <div class="acts">
+        <button id="home">Исходный вид</button>
+        <button id="show-net">Развёртка</button>
+        <button id="export-svg" title="Сохранить чертёж как картинку SVG">Картинка</button>
+      </div>
     </div>
-    <div id="toast" class="toast" role="status" hidden></div>
   </main>
 
   <aside class="side right">
     <header class="row">
       <h2>Результаты</h2>
-      <button id="undo" title="Ctrl+Z">Отменить</button>
-      <button id="clear">Очистить</button>
+      <button id="undo" class="ghost small" title="Ctrl+Z">Отменить</button>
+      <button id="clear" class="ghost small">Очистить</button>
     </header>
     <div id="results"></div>
   </aside>
@@ -64,7 +74,7 @@
   <dialog id="net" aria-labelledby="net-title">
     <header class="row">
       <h2 id="net-title">Развёртка поверхности</h2>
-      <button id="net-close">Закрыть</button>
+      <button id="net-close" class="ib" title="Закрыть" aria-label="Закрыть"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
     </header>
     <div id="net-body"></div>
   </dialog>
@@ -73,7 +83,7 @@
     <form id="fb-form" method="dialog">
       <header class="row">
         <h2 id="fb-title">Баг или идея</h2>
-        <button type="button" id="fb-close">Закрыть</button>
+        <button type="button" id="fb-close" class="ib" title="Закрыть" aria-label="Закрыть"><svg class="i" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
       </header>
       <fieldset class="fb-kind">
         <legend class="fine">Что это</legend>

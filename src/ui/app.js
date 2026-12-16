@@ -13,9 +13,11 @@ import { esc, dot as dotF, gcd } from './util.js';
 import { validState, encodeState as encodeTask, decodeState, packState } from './state.js';
 import { cutSolid } from './cut.js';
 import { publicLink, issueUrl } from './feedback.js';
+import { icon, legend } from './icons.js';
 
 const $ = (s) => document.querySelector(s);
-const COLORS = ['#c2410c', '#1d4ed8', '#15803d', '#9333ea', '#be123c', '#0e7490'];
+// Цвета построений заданы в style.css (--c0…--c5): у светлой и тёмной темы свои оттенки
+const COLORS = [0, 1, 2, 3, 4, 5].map((i) => `var(--c${i})`);
 const STORE = 'facets.v1';
 const SNAP = 12; // точки на рёбрах и гранях привязываются к двенадцатым долям
 const SECTIONS = ['section', 'secPar', 'secPerp', 'secPar2'];
@@ -38,7 +40,7 @@ const freshState = (ex) => validState(structuredClone(ex.state)).state;
 
 let state = fromHash() || load() || freshState(EXAMPLES[0]);
 let solid = null, specError = null, ctx = null;
-const ui = { tool: null, picked: [], unfolded: new Set(), solOpen: new Set(), steps: null, fit: null, given: { text: '', err: '' } };
+const ui = { tool: null, picked: [], unfolded: new Set(), solOpen: new Set(), helpOpen: new Set(), steps: null, fit: null, given: { text: '', err: '' } };
 const history = [];
 const traces = new Map();
 const view = new View($('#view'));
@@ -317,6 +319,11 @@ function keepShape(mode) {
 }
 
 /** Ползунок шагает по «хорошим» дробям, поэтому значения остаются точными */
+/** Подсказка, свёрнутая в одну строку; раскрытые остаются раскрытыми при перерисовке */
+function helpHtml(key, summary, body) {
+  return `<details class="help" data-help="${key}"${ui.helpOpen.has(key) ? ' open' : ''}><summary>${icon('right')}${summary}</summary>${body}</details>`;
+}
+
 function sliderHtml(key, mode, raw, label, unit) {
   const v = approxOf(raw);
   const [min, max, step] = mode === 'any' ? [-10, 10, 0.25] : key === 'k' ? [0.05, 2, 0.05] : [0.25, 12, 0.25];
@@ -355,15 +362,15 @@ function renderFigure() {
       ? `<label class="field wide"><span>${esc(rl(label))}</span><textarea data-param="${key}" rows="3" spellcheck="false">${esc(raw)}</textarea></label>`
       : `<label class="field"><span>${esc(rl(label))}</span><input data-param="${key}" value="${esc(raw)}" spellcheck="false" autocomplete="off">${sliderHtml(key, mode, raw, label, SCALARS.includes(key) ? null : unit)}</label>`;
   }).join('') + '</div>';
-  html += '<p class="fine">Неизвестный размер — знак <code>?</code>: его найдёт условие задачи (✎), а если условия нет, ответы, которые от него зависят, будут помечены.</p>';
-  html += '<p class="fine">Размеры можно вводить точно: <code>3/2</code>, <code>2√3</code>, <code>sqrt(2)</code> — или буквой: <code>a</code>, <code>2a</code>, <code>a/2</code>, <code>a√3</code>. С буквой все размеры должны быть пропорциональны ей, а ответы получатся в виде <code>a√3/2</code>, <code>a²√3/4</code>.</p>';
+  html += helpHtml('sizes', 'Как вводить размеры', `<p class="fine">Неизвестный размер — знак <code>?</code>: его найдёт условие задачи (${icon('pencil', 'inline')}), а если условия нет, ответы, которые от него зависят, будут помечены.</p>`
+    + '<p class="fine">Размеры можно вводить точно: <code>3/2</code>, <code>2√3</code>, <code>sqrt(2)</code> — или буквой: <code>a</code>, <code>2a</code>, <code>a/2</code>, <code>a√3</code>. С буквой все размеры должны быть пропорциональны ей, а ответы получатся в виде <code>a√3/2</code>, <code>a²√3/4</code>.</p>');
   if (unit) html += `<p class="fine">Ползунки меняют множитель при ${esc(unit)}.</p>`;
   if (unit && unknown.has(UNIT) && s.unitVal) html += `<p class="fine solvedline">Из условия: <b>${esc(unit)} = ${esc(s.unitVal)}</b> — ответы ниже посчитаны при этом значении.</p>`;
   if (!k.round) {
     const names = fresh ? solid.names : [];
     const shown = names.every((x) => x.length === 1) ? names.join('') : names.join(' ');
     html += `<label class="field"><span>Обозначения вершин</span><input data-names value="${esc(shown)}" spellcheck="false" autocomplete="off" aria-describedby="names-help"></label>`
-      + '<p class="fine" id="names-help">По порядку, например <code>ABCD</code> вместо <code>ABCS</code>; с индексами — через пробел: <code>A B C A1 B1 C1</code>. Пустое поле — обозначения по умолчанию.</p>';
+      + helpHtml('names', 'Как обозначать вершины', '<p class="fine" id="names-help">По порядку, например <code>ABCD</code> вместо <code>ABCS</code>; с индексами — через пробел: <code>A B C A1 B1 C1</code>. Пустое поле — обозначения по умолчанию.</p>');
   }
   $('#figure').innerHTML = html;
 }
@@ -400,10 +407,10 @@ function renderHint() {
     const how = view.scene?.locked ? 'существующая точка (пока часть фигуры отсечена, новые точки не ставятся)'
       : solid.round ? (solid.shape === 'ball' ? 'отмеченная точка или точка экватора' : 'отмеченная точка, точка окружности основания или точка на образующей')
         : plane ? 'три точки по очереди — или один клик по грани либо по готовому сечению' : 'вершина, точка на ребре или на грани';
-    what = `Выберите: <b>${plane ? 'плоскость' : tool.slots[ui.picked.length]}</b> <span class="fine">(${ui.picked.length + 1} из ${tool.slots.length})<span class="how"> — ${how}</span></span>`;
+    what = `Выберите: <b>${plane ? 'плоскость' : tool.slots[ui.picked.length]}</b> <span class="count">${ui.picked.length + 1} из ${tool.slots.length}</span><span class="fine how">${how}</span>`;
   }
   el.hidden = false;
-  el.innerHTML = `<strong>${esc(tool.title)}.</strong> ${what} ${chips}<button data-act="cancel">Готово<span class="esc"> · Esc</span></button>`;
+  el.innerHTML = `<strong>${esc(tool.title)}</strong> ${what} ${chips}<button data-act="cancel">Готово<kbd class="esc">Esc</kbd></button>`;
 }
 
 // ─────────────────────────────── результаты ───────────────────────────────
@@ -437,13 +444,13 @@ const CUT_LABEL = ['Отсечь часть фигуры', 'Отсечь дру�
 function sectionExtras(it, r) {
   let body = '<div class="actions">';
   const tr = traceOf(it.id), stepping = ui.steps?.id === it.id;
-  if (tr) body += `<button data-act="steps"${stepping ? ' class="on"' : ''}>${stepping ? 'Закрыть построение' : 'Построить по шагам'}</button>`;
-  body += `<button data-act="unfold">${ui.unfolded.has(it.id) ? 'Свернуть' : 'Натуральная величина'}</button><button data-act="look">Смотреть перпендикулярно</button>`;
-  if (!r.section.onFace && !solid.round) body += `<button data-act="cut"${it.cut ? ' class="on"' : ''}>${CUT_LABEL[it.cut || 0]}</button>`;
+  if (tr) body += `<button data-act="steps"${stepping ? ' class="on"' : ''}>${icon('steps')}${stepping ? 'Закрыть построение' : 'Построить по шагам'}</button>`;
+  body += `<button data-act="unfold"${ui.unfolded.has(it.id) ? ' class="on"' : ''}>${icon('scan')}${ui.unfolded.has(it.id) ? 'Свернуть' : 'Натуральная величина'}</button><button data-act="look">${icon('rotate')}Смотреть перпендикулярно</button>`;
+  if (!r.section.onFace && !solid.round) body += `<button data-act="cut"${it.cut ? ' class="on"' : ''}>${icon('scissors')}${CUT_LABEL[it.cut || 0]}</button>`;
   body += '</div>';
   if (stepping) {
     const k = ui.steps.k;
-    body = `<div class="steps"><div class="stepbar"><button data-act="prev"${k === 0 ? ' disabled' : ''} aria-label="Предыдущий шаг">◀</button><span>Шаг ${k + 1} из ${tr.length}</span><button data-act="next"${k === tr.length - 1 ? ' disabled' : ''} aria-label="Следующий шаг">▶</button></div><p>${esc(tr[k].text)}</p></div>` + body;
+    body = `<div class="steps"><div class="stepbar"><button data-act="prev"${k === 0 ? ' disabled' : ''} class="ib" aria-label="Предыдущий шаг">${icon('left')}</button><span>Шаг ${k + 1} из ${tr.length}</span><button data-act="next"${k === tr.length - 1 ? ' disabled' : ''} class="ib" aria-label="Следующий шаг">${icon('right')}</button></div><p>${esc(tr[k].text)}</p></div>` + body;
   }
   if (ui.unfolded.has(it.id)) body += unfoldSvg(r.section);
   return body;
@@ -477,15 +484,25 @@ function renderResults() {
     body += fitForm(it.id);
     body += r.notes.map((n) => `<p class="note">${esc(n)}</p>`).join('');
     const sol = isPoint ? null : explain(it, ctx);
-    if (sol) body += `<details class="sol"${ui.solOpen.has(it.id) ? ' open' : ''}><summary>Решение методом координат</summary><ol>${sol.map((l) => `<li>${esc(l)}</li>`).join('')}</ol></details>`;
+    if (sol) body += `<details class="sol"${ui.solOpen.has(it.id) ? ' open' : ''}><summary>${icon('right')}Решение методом координат</summary><ol>${sol.map((l) => `<li>${esc(l)}</li>`).join('')}</ol></details>`;
     const title = isPoint
       ? `<h3>Точка <input class="rename" data-rename value="${esc(it.name)}" maxlength="4" aria-label="Имя точки" title="Имя можно изменить"></h3>`
       : `<h3>${esc(r.title || toolsNow()[it.kind]?.title || 'Построение')}</h3>`;
     return `<article class="card${it.hide ? ' dim' : ''}${isPoint ? ' small' : ''}" data-id="${it.id}" style="--c:${COLORS[it.color % COLORS.length]}">
-      <header>${title}
-      ${isPoint ? '' : `<button data-act="hide" title="${it.hide ? 'Показать' : 'Скрыть'} на чертеже">${it.hide ? '○' : '●'}</button>`}
-      <button data-act="del" title="Удалить">✕</button></header>${body}</article>`;
+      <header>${legend(isPoint ? 'point' : legendShape(it.kind))}${title}
+      ${isPoint ? '' : `<button class="ib" data-act="hide" title="${it.hide ? 'Показать' : 'Скрыть'} на чертеже" aria-label="${it.hide ? 'Показать' : 'Скрыть'} на чертеже">${icon(it.hide ? 'eyeOff' : 'eye')}</button>`}
+      <button class="ib" data-act="del" title="Удалить" aria-label="Удалить">${icon('x')}</button></header>${body}</article>`;
   }).join('');
+}
+
+/** Какой условный знак рисовать у построения в списке результатов */
+function legendShape(kind) {
+  if (SECTIONS.includes(kind) || ['axial', 'level', 'chord', 'apexSec', 'plane3'].includes(kind)) return 'plane';
+  if (/sphere/i.test(kind)) return 'sphere';
+  if (kind.startsWith('angle')) return 'angle';
+  if (kind === 'parLine') return 'parallel';
+  if (['perpPlane', 'perpLine', 'commonPerp', 'perpLineThru', 'normLine'].includes(kind)) return 'perp';
+  return { pyrVol: 'pyramid', linePlane: 'pierce', centroid: 'centroid' }[kind] || 'segment';
 }
 
 // ───────────────────────── условия задачи ─────────────────────────
@@ -547,7 +564,7 @@ function fitBtn(owner, key, row) {
   if (solid.round || specError || !fittable(row)) return '';
   const k = fitKey(owner, key), c = condOf(k), on = ui.fit?.key === k;
   const title = c ? `Условие задачи: ${c.text} — изменить` : 'Задать это значение из условия задачи';
-  return ` <button class="fitbtn${on ? ' on' : ''}${c ? ' has' : ''}" data-fitopen="${esc(k)}" data-deg="${row.deg}" data-word="${esc(String(row.k ?? '').split(/\s/)[0])}" title="${esc(title)}" aria-label="${esc(title)}">${c ? '★' : '✎'}</button>`;
+  return ` <button class="fitbtn${on ? ' on' : ''}${c ? ' has' : ''}" data-fitopen="${esc(k)}" data-deg="${row.deg}" data-word="${esc(String(row.k ?? '').split(/\s/)[0])}" title="${esc(title)}" aria-label="${esc(title)}">${icon(c ? 'pin' : 'pencil')}</button>`;
 }
 
 const rlNow = (t) => relabel(t, solid.defaultNames, solid.names);
@@ -590,7 +607,7 @@ function givenForm() {
     <label class="field"><span>Дано из условия — текстом</span><input data-given value="${esc(g.text)}" placeholder="HA = √2, HC = 4" spellcheck="false" autocomplete="off"></label>
     <button type="submit">Добавить</button>
     ${g.err ? `<p class="err">${esc(g.err)}</p>` : ''}
-    <p class="fine">Отрезок — по именам точек на чертеже (<code>HA = √2</code>, <code>SC = 5</code>), объём — <code>V = 36</code>. Нужной точки нет — сначала постройте её (например, перпендикуляр BH). Неизвестные размеры выбираются сами: сначала отмеченные знаком <code>?</code>, потом высота, сторона…</p>
+    ${helpHtml('given', 'Как записать условие', '<p class="fine">Отрезок — по именам точек на чертеже (<code>HA = √2</code>, <code>SC = 5</code>), объём — <code>V = 36</code>. Нужной точки нет — сначала постройте её (например, перпендикуляр BH). Неизвестные размеры выбираются сами: сначала отмеченные знаком <code>?</code>, потом высота, сторона…</p>')}
   </form>`;
 }
 
@@ -670,10 +687,10 @@ document.addEventListener('submit', (e) => {
 
 function condsList() {
   const conds = state.conds || [];
-  if (!conds.length) return '<div class="conds"><h4>Условия задачи</h4><p class="fine">Дано не размер, а площадь сечения, расстояние, угол или объём? Нажмите ✎ рядом с величиной или впишите её ниже — фигура подстроится, остальные размеры останутся как есть.</p></div>';
+  if (!conds.length) return `<div class="conds"><h4>Условия задачи</h4><p class="fine">Дано не размер, а площадь сечения, расстояние, угол или объём? Нажмите ${icon('pencil', 'inline')} рядом с величиной или впишите её ниже — фигура подстроится, остальные размеры останутся как есть.</p></div>`;
   const status = condError ? condsStatus(state.spec, state.items, state.conds) : conds.map(() => true);
   const found = conds.map((c) => `${esc(unknownLabel(c.unknown))} = <b>${esc(c.unknown === UNIT ? state.spec.unitVal || '?' : state.spec.p[c.unknown] ?? '?')}</b>`).join(', ');
-  return `<div class="conds"><h4>Условия задачи</h4><ul>${conds.map((c, i) => `<li class="${status[i] ? 'ok' : 'bad'}"><span class="mark" aria-hidden="true">${status[i] ? '✓' : '✗'}</span><span>${esc(condLabel(c))} = <b>${esc(c.deg === 'angle' && /^\d+$/.test(c.text.trim()) ? c.text.trim() + '°' : c.text)}</b></span><button data-conddel="${esc(c.id)}" title="Удалить условие" aria-label="Удалить условие">✕</button></li>`).join('')}</ul>`
+  return `<div class="conds"><h4>Условия задачи</h4><ul>${conds.map((c, i) => `<li class="${status[i] ? 'ok' : 'bad'}"><span class="cstat" aria-hidden="true">${icon(status[i] ? 'check' : 'x')}</span><span>${esc(condLabel(c))} = <b>${esc(c.deg === 'angle' && /^\d+$/.test(c.text.trim()) ? c.text.trim() + '°' : c.text)}</b></span><button data-conddel="${esc(c.id)}" class="ib" title="Удалить условие" aria-label="Удалить условие">${icon('x')}</button></li>`).join('')}</ul>`
     + `<p class="fine">Ищем: ${found}${conds.length > 1 ? ' — все условия решаются вместе' : ''}.</p>`
     + (condError ? `<p class="err">${esc(condError)}</p>` : '')
     + '</div>';
@@ -866,7 +883,7 @@ $('#figure').addEventListener('change', (e) => {
 });
 
 $('#tools').addEventListener('click', (e) => { const b = e.target.closest('[data-tool]'); if (b) startTool(b.dataset.tool); });
-$('#hint').addEventListener('click', (e) => { if (e.target.dataset.act === 'cancel') cancelTool(); });
+$('#hint').addEventListener('click', (e) => { if (e.target.closest('[data-act="cancel"]')) cancelTool(); });
 
 function cancelTool() { ui.tool = null; ui.picked = []; view.preview = null; refresh(); }
 
@@ -927,6 +944,14 @@ $('#results').addEventListener('toggle', (e) => {
   if (!id || !d.classList.contains('sol')) return;
   d.open ? ui.solOpen.add(id) : ui.solOpen.delete(id);
 }, true);
+
+// раскрытые подсказки помним между перерисовками (toggle не всплывает — слушаем на перехвате)
+for (const box of [$('#figure'), $('#figure-info')]) {
+  box.addEventListener('toggle', (e) => {
+    const key = e.target.dataset?.help;
+    if (key) e.target.open ? ui.helpOpen.add(key) : ui.helpOpen.delete(key);
+  }, true);
+}
 
 const alpha = $('#alpha'), hidden = $('#hidden'), labels = $('#labels');
 function syncViewControls() { alpha.value = state.opts.alpha; hidden.checked = state.opts.hidden; labels.checked = state.opts.labels; }

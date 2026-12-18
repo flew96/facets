@@ -36,7 +36,7 @@ function undo() {
   if (!history.length) return;
   future.push(JSON.stringify(app.state));
   app.state = JSON.parse(history.pop());
-  resetUi();
+  resetUi(); shownIds = null;
   refresh(true);
   announce('Действие отменено');
 }
@@ -44,11 +44,11 @@ function redo() {
   if (!future.length) return;
   history.push(JSON.stringify(app.state));
   app.state = JSON.parse(future.pop());
-  resetUi();
+  resetUi(); shownIds = null;
   refresh(true);
   announce('Действие повторено');
 }
-function replaceState(next) { commit(); app.state = next; resetUi(); syncViewControls(); refresh(true); }
+function replaceState(next) { commit(); app.state = next; resetUi(); shownIds = null; syncViewControls(); refresh(true); }
 
 // Ссылка на задачу: всё состояние упаковано в адрес после #
 const encodeState = () => encodeTask(app.state);
@@ -65,7 +65,7 @@ function fromHash() {
 // ───────────────────────────── пересчёт и сцена ─────────────────────────────
 
 function refresh(figureChanged = false) {
-  if (solveIfNeeded()) figureChanged = true;
+  solveIfNeeded(); // ответ придёт позже и перерисует ещё раз
   try { app.solid = buildSolid(buildSpec(app.state.spec, app.state.conds)); app.solid.from = app.state.spec; app.specError = null; } catch (e) { app.specError = e.message; if (!app.solid) app.solid = buildSolid(defaultSpec('cube')); }
   app.ctx = evalNow();
   updateDeps();
@@ -85,7 +85,10 @@ function refresh(figureChanged = false) {
 }
 hooks.refresh = refresh;
 
-/** Появилось одно новое построение — назвать его и первый ответ (пример с десятком построений не зачитываем) */
+/**
+ * Появилось одно новое построение — назвать его и первый ответ. После смены задачи, отмены и повтора
+ * shownIds = null: id построений в разных задачах совпадают (i1, i2…), сравнивать их нельзя.
+ */
 let shownIds = null;
 function announceNew() {
   const fresh = shownIds ? app.state.items.filter((it) => !shownIds.has(it.id)) : [];

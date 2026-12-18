@@ -44,3 +44,10 @@ test('подбор: неверно поставленные условия', () 
   assert.match(solveConds(cube(), [], two).error, /один и тот же размер/);
   assert.match(solveConds(cube(), [], [volume('27', 'h')]).error, /больше не задаётся/);
 });
+
+test('подбор без Web Worker (старый браузер, Node) идёт на месте и даёт тот же ответ', async () => {
+  const { solveInBackground } = await import('../src/ui/solver.js');
+  assert.equal(typeof globalThis.Worker, 'undefined');
+  const r = await solveInBackground(cube(), [], [volume('27')]);
+  assert.equal(r.spec.p.a, '3');
+});

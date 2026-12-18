@@ -446,6 +446,21 @@ export class View {
     svg.addEventListener('pointercancel', up);
     svg.addEventListener('lostpointercapture', (e) => ptrs.delete(e.pointerId));
     svg.addEventListener('pointerleave', () => { if (this.preview) { this.preview = null; this.invalidate(); } });
+    // с клавиатуры: стрелки — поворот на 15°, плюс и минус — масштаб, ноль — исходный вид
+    svg.addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const step = Math.PI / 12;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { this.stopAnimation(); this.yaw += e.key === 'ArrowLeft' ? step : -step; }
+      else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { this.stopAnimation(); this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch + (e.key === 'ArrowDown' ? step : -step))); }
+      else if (e.key === '+' || e.key === '=') this.zoom = Math.min(6, this.zoom * 1.2);
+      else if (e.key === '-' || e.key === '_') this.zoom = Math.max(0.3, this.zoom / 1.2);
+      else if (e.key === '0') { this.zoom = 1; this.animateTo(HOME.yaw, HOME.pitch); }
+      else return;
+      e.preventDefault();
+      e.stopPropagation(); // стрелки на странице листают шаги построения — здесь они вращают чертёж
+      this.preview = null;
+      this.invalidate();
+    });
     svg.addEventListener('wheel', (e) => {
       e.preventDefault();
       this.zoom = Math.max(0.3, Math.min(6, this.zoom * Math.exp(-e.deltaY * 0.0012)));

@@ -45,6 +45,21 @@ const history = [], future = []; // отмена и повтор: снимки �
 const traces = new Map();
 const view = new View($('#view'));
 
+/** Сказать экранному диктору; фразы одного пересчёта склеиваем в одну, чтобы они не перебивали друг друга */
+let spoken = [];
+function announce(text) {
+  if (!text) return;
+  if (!spoken.length) {
+    queueMicrotask(() => {
+      const el = $('#sr'), msg = spoken.join('. ');
+      // тот же текст ещё раз диктор не зачитает — меняем его на неразрывный пробел в конце
+      el.textContent = el.textContent === msg ? msg + '\u00a0' : msg;
+      spoken = [];
+    });
+  }
+  spoken.push(text);
+}
+
 /** Проверенное состояние или null; о выброшенных испорченных построениях сообщаем */
 function valid(s, where) {
   const r = validState(s);
@@ -61,6 +76,7 @@ function undo() {
   state = JSON.parse(history.pop());
   resetUi();
   refresh(true);
+  announce('Действие отменено');
 }
 function redo() {
   if (!future.length) return;
@@ -68,6 +84,7 @@ function redo() {
   state = JSON.parse(future.pop());
   resetUi();
   refresh(true);
+  announce('Действие повторено');
 }
 function replaceState(next) { commit(); state = next; resetUi(); syncViewControls(); refresh(true); }
 
@@ -99,9 +116,22 @@ function refresh(figureChanged = false) {
   renderTools();
   renderHint();
   renderResults();
+  announceNew();
   $('#undo').disabled = !history.length;
   $('#redo').disabled = !future.length;
   save();
+}
+
+/** Появилось одно новое построение — назвать его и первый ответ (пример с десятком построений не зачитываем) */
+let shownIds = null;
+function announceNew() {
+  const fresh = shownIds ? state.items.filter((it) => !shownIds.has(it.id)) : [];
+  shownIds = new Set(state.items.map((it) => it.id));
+  if (fresh.length !== 1) return;
+  const it = fresh[0], r = ctx.results.get(it.id);
+  const title = it.kind === 'point' ? `Точка ${it.name}` : r.title || toolsNow()[it.kind]?.title || 'Построение';
+  const row = r.rows?.[0];
+  announce(`Построено: ${title}${r.error ? `. ${r.error}` : row ? `. ${row.k}: ${row.v}` : ''}`);
 }
 
 /** Шаги построения сечения методом следов (или null, если они неприменимы) */
@@ -403,23 +433,27 @@ function renderFigureInfo() {
 
 function renderTools() {
   const TOOLS = toolsNow();
-  $('#tools').innerHTML = groupsNow().map(([title, names]) => `<div class="group"><h4>${title}</h4>${names.map((n) => `<button class="tool${ui.tool === n ? ' on' : ''}" data-tool="${n}">${esc(TOOLS[n].title)}</button>`).join('')}</div>`).join('');
+  $('#tools').innerHTML = groupsNow().map(([title, names]) => `<div class="group"><h4>${title}</h4>${names.map((n) => `<button class="tool${ui.tool === n ? ' on' : ''}" data-tool="${n}" aria-pressed="${ui.tool === n}">${esc(TOOLS[n].title)}</button>`).join('')}</div>`).join('');
 }
 
+let hintSaid = ''; // подсказку озвучиваем, только когда она изменилась
 function renderHint() {
   const el = $('#hint');
   const tool = ui.tool && toolsNow()[ui.tool];
-  if (!tool) { ui.tool = null; el.hidden = true; return; }
+  if (!tool) { ui.tool = null; el.hidden = true; hintSaid = ''; return; }
   const chips = ui.picked.map((r) => `<span class="chip">${esc(ctx.points.get(r)?.name ?? '?')}</span>`).join('');
-  let what = esc(tool.hint || '');
+  let what = esc(tool.hint || ''), said = `${tool.title}. ${tool.hint || ''}`;
   if (tool.slots) {
     const plane = pickMode(tool) === 'plane';
     const how = view.scene?.locked ? 'существующая точка (пока часть фигуры отсечена, новые точки не ставятся)'
       : solid.round ? (solid.shape === 'ball' ? 'отмеченная точка или точка экватора' : 'отмеченная точка, точка окружности основания или точка на образующей')
         : plane ? 'три точки по очереди — или один клик по грани либо по готовому сечению' : 'вершина, точка на ребре или на грани';
+    const names = ui.picked.map((r) => ctx.points.get(r)?.name).filter(Boolean);
+    said = `${tool.title}: выберите ${plane ? 'плоскость' : tool.slots[ui.picked.length]}, ${ui.picked.length + 1} из ${tool.slots.length}${names.length ? `. Уже выбрано: ${names.join(', ')}` : ''}`;
     what = `Выберите: <b>${plane ? 'плоскость' : tool.slots[ui.picked.length]}</b> <span class="count">${ui.picked.length + 1} из ${tool.slots.length}</span><span class="fine how">${how}</span>`;
   }
   el.hidden = false;
+  if (said !== hintSaid) announce(hintSaid = said);
   el.innerHTML = `<strong>${esc(tool.title)}</strong> ${what} ${chips}<button data-act="cancel">Готово<kbd class="esc">Esc</kbd></button>`;
 }
 
@@ -454,8 +488,8 @@ const CUT_LABEL = ['Отсечь часть фигуры', 'Отсечь дру�
 function sectionExtras(it, r) {
   let body = '<div class="actions">';
   const tr = traceOf(it.id), stepping = ui.steps?.id === it.id;
-  if (tr) body += `<button data-act="steps"${stepping ? ' class="on"' : ''}>${icon('steps')}${stepping ? 'Закрыть построение' : 'Построить по шагам'}</button>`;
-  body += `<button data-act="unfold"${ui.unfolded.has(it.id) ? ' class="on"' : ''}>${icon('scan')}${ui.unfolded.has(it.id) ? 'Свернуть' : 'Натуральная величина'}</button><button data-act="look">${icon('rotate')}Смотреть перпендикулярно</button>`;
+  if (tr) body += `<button data-act="steps"${stepping ? ' class="on"' : ''} aria-pressed="${stepping}">${icon('steps')}${stepping ? 'Закрыть построение' : 'Построить по шагам'}</button>`;
+  body += `<button data-act="unfold"${ui.unfolded.has(it.id) ? ' class="on"' : ''} aria-pressed="${ui.unfolded.has(it.id)}">${icon('scan')}${ui.unfolded.has(it.id) ? 'Свернуть' : 'Натуральная величина'}</button><button data-act="look">${icon('rotate')}Смотреть перпендикулярно</button>`;
   if (!r.section.onFace && !solid.round) body += `<button data-act="cut"${it.cut ? ' class="on"' : ''}>${icon('scissors')}${CUT_LABEL[it.cut || 0]}</button>`;
   body += '</div>';
   if (stepping) {

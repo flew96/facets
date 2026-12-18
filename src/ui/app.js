@@ -1,6 +1,6 @@
 import { fmtNum, fmtVal, fmtApprox, valToNumber, isPlain, parseNum, parseDim, unitStr } from '../math/num.js';
 import { toFloat } from '../math/vec.js';
-import { KINDS, BASES, SCALARS, DEFAULT_PARAMS, buildSolid, defaultSpec, specUnit, parseNames, relabel, harmonize } from '../geom/solids.js';
+import { KINDS, BASES, SCALARS, DEFAULT_PARAMS, buildSolid, defaultSpec, specUnit, parseNames, relabel, harmonize, subscript } from '../geom/solids.js';
 import { TOOLS, POINT_POOL, evaluate, withDependents, refsOf } from '../geom/construct.js';
 import { roundTools, roundToolGroups, evaluateRound, ANGLE_STEP } from '../geom/round.js';
 import { buildTrace } from '../geom/trace.js';
@@ -9,7 +9,7 @@ import { fittable, solveConds, buildSpec, unknownChoices, relevantItems, condsSt
 import { View, HOME } from './view.js';
 import { netSvg } from './net.js';
 import { EXAMPLES } from './examples.js';
-import { esc, dot as dotF, gcd } from './util.js';
+import { esc, dot as dotF, gcd, floatPlanes } from './util.js';
 import { validState, encodeState as encodeTask, decodeState, packState } from './state.js';
 import { cutSolid } from './cut.js';
 import { publicLink, issueUrl } from './feedback.js';
@@ -149,10 +149,7 @@ function buildScene() {
   const F = (pos) => { const p = toFloat(pos); return [p[0] - c[0], p[1] - c[1], p[2] - c[2]]; };
   const D = toFloat; // направления сдвигать не нужно
   const verts = solid.verts.map(F);
-  const planes = solid.planes.map((pl, i) => {
-    const n = toFloat(pl.n), l = Math.hypot(...n), u = n.map((x) => x / l);
-    return { n: u, d: dotF(u, verts[solid.faces[i][0]]) };
-  });
+  const planes = floatPlanes(solid, verts);
   const colorOf = (id) => COLORS[(state.items.find((it) => it.id === id)?.color ?? 0) % COLORS.length];
   const layers = [];
   let hiddenNames = null, building = null;
@@ -659,7 +656,7 @@ function givenForm() {
 function pointsByName(src) {
   const pts = [...new Set(ctx.points.values())];
   const names = [...new Set(pts.map((p) => p.name))].sort((a, b) => b.length - a.length);
-  const str = src.replace(/\s+/g, '').replace(/(\p{L})(\d+)/gu, (_, l, d) => l + d.replace(/\d/g, (c) => '₀₁₂₃₄₅₆₇₈₉'[c]));
+  const str = src.replace(/\s+/g, '').replace(/(\p{L})(\d+)/gu, (_, l, d) => l + subscript(d));
   const out = [];
   for (let i = 0; i < str.length;) {
     const nm = names.find((n) => str.startsWith(n, i));
@@ -825,7 +822,7 @@ document.addEventListener('submit', (e) => {
 function showNet() {
   if (solid.round) return toast('Развёртка пока строится только для многогранников');
   const whole = { verts: solid.verts.map(toFloat), faces: solid.faces, names: solid.names };
-  whole.planes = solid.planes.map((pl, i) => { const n = toFloat(pl.n), l = Math.hypot(...n), u = n.map((x) => x / l); return { n: u, d: dotF(u, whole.verts[solid.faces[i][0]]) }; });
+  whole.planes = floatPlanes(solid, whole.verts);
   const sections = state.items.filter((it) => SECTIONS.includes(it.kind) && !it.hide && ctx.results.get(it.id).section)
     .map((it) => ({ color: COLORS[it.color % COLORS.length], pts: ctx.results.get(it.id).section.pts.map(toFloat) }));
   $('#net-body').innerHTML = netSvg(whole, sections)

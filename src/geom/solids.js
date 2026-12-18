@@ -35,6 +35,8 @@ const LETTERS = 'ABCDEFGH';
 
 // Третий элемент описания параметра: 'any' — число любого знака, 'pts' — список координат
 const SUBS = '₀₁₂₃₄₅₆₇₈₉';
+/** Цифры — нижними индексами: 1 → ₁, «A12» → «A₁₂»; пустое значение — пустая строка */
+export const subscript = (k) => (k ? String(k).replace(/\d/g, (d) => SUBS[d]) : '');
 const NAME_RE = /\p{L}[\d₀-₉'′]*/gu;
 
 /** «ABCD», «A B C A1 B1 C1» → ['A', 'B', 'C', 'A₁', …]; пустая строка → null */
@@ -43,7 +45,7 @@ export function parseNames(src) {
   if (!str) return null;
   const rest = str.replace(NAME_RE, '').replace(/[\s,;]+/g, '');
   if (rest) throw new Error(`не удалось разобрать «${rest}»: имя вершины — буква, за которой может идти индекс или штрих (A₁, B2, C')`);
-  return str.match(NAME_RE).map((t) => t.replace(/\d/g, (d) => SUBS[d]));
+  return str.match(NAME_RE).map(subscript);
 }
 
 /** Свои имена вершин из spec.names, если они подходят к фигуре, иначе стандартные */

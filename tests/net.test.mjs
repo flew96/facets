@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { KINDS, BASES, buildSolid, defaultSpec } from '../src/geom/solids.js';
 import { toFloat } from '../src/math/vec.js';
 import { unfold, netSvg } from '../src/ui/net.js';
+import { floatPlanes } from '../src/ui/util.js';
 
 // Все многогранники: каждое основание, прямые и наклонные призмы, разные положения вершины пирамиды
 function* polyhedra() {
@@ -20,11 +21,7 @@ function* polyhedra() {
 function floatSolid(spec) {
   const S = buildSolid(spec);
   const verts = S.verts.map(toFloat);
-  const planes = S.planes.map((pl, i) => {
-    const n = toFloat(pl.n), l = Math.hypot(...n), u = n.map((x) => x / l);
-    return { n: u, d: u.reduce((s, x, k) => s + x * verts[S.faces[i][0]][k], 0) };
-  });
-  return { verts, faces: S.faces, planes, names: S.names };
+  return { verts, faces: S.faces, planes: floatPlanes(S, verts), names: S.names };
 }
 
 const label = (s) => [s.kind, s.base, s.tilt !== 'right' && s.tilt, s.apex !== 'center' && `apex ${s.apex}`].filter(Boolean).join(' ');

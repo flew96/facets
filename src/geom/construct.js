@@ -3,7 +3,7 @@
 // только для упорядочивания вершин сечения и для рисования.
 import { N, ZERO, ONE, parseNum, rootOf, sqrtNum, sumVals, fmtVal, fmtNum, fmtApprox, valToNumber, isPlain, unitStr } from '../math/num.js';
 import { add, sub, scale, dot, cross, det, len2, lerp, isZeroVec, eqVec, toFloat, solve, rank } from '../math/vec.js';
-import { polygonArea, facesVolume } from './solids.js';
+import { polygonArea, facesVolume, subscript } from './solids.js';
 import { crossRegistry, markCrossings } from './cross.js';
 
 /** Инструменты: сколько точек нужно выбрать и что каждая означает */
@@ -37,8 +37,6 @@ export const TOOLS = {
 const PLANE_AT = { perpPlane: [1], angleLP: [2], anglePP: [0, 3], secPar: [1], normLine: [1], linePlane: [2], pyrVol: [1] };
 for (const [k, v] of Object.entries(PLANE_AT)) TOOLS[k].planeAt = v;
 
-const SUB = '₀₁₂₃₄₅₆₇₈₉';
-export const subscript = (k) => (k ? String(k).replace(/\d/g, (d) => SUB[d]) : '');
 export const POINT_POOL = 'KLMNPQRTEFGUVWXYZ';
 
 export function refsOf(item) {

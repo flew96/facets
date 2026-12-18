@@ -615,7 +615,7 @@ function givenForm() {
   const g = ui.given;
   return `<form class="given" data-givenform>
     <label class="field"><span>Дано из условия — текстом</span><input data-given value="${esc(g.text)}" placeholder="HA = √2, HC = 4" spellcheck="false" autocomplete="off"></label>
-    <button type="submit">Добавить</button>
+    <button type="submit"${g.busy ? ' disabled' : ''}>${g.busy ? 'Ищем…' : 'Добавить'}</button>
     ${g.err ? `<p class="err">${esc(g.err)}</p>` : ''}
     ${helpHtml('given', 'Как записать условие', '<p class="fine">Отрезок — по именам точек на чертеже (<code>HA = √2</code>, <code>SC = 5</code>), объём — <code>V = 36</code>. Нужной точки нет — сначала постройте её (например, перпендикуляр BH). Неизвестные размеры выбираются сами: сначала отмеченные знаком <code>?</code>, потом высота, сторона…</p>')}
   </form>`;
@@ -646,8 +646,9 @@ function pickUnknown(taken) {
   return ch.find((k) => free.has(k)) || ch.find((k) => k === UNIT) || ch.find((k) => k === 'h' || k === 'l') || ch[0];
 }
 
-function addGiven() {
+async function addGiven() {
   const g = ui.given;
+  if (g.busy) return;
   const parts = g.text.split(/[;\n]|,\s*(?=[^,=]+=)|\s+и\s+/).map((x) => x.trim()).filter(Boolean);
   if (!parts.length) { g.err = 'Введите, например, «HA = √2».'; return renderFigureInfo(); }
   const items = state.items.map((it) => ({ ...it }));
@@ -678,6 +679,11 @@ function addGiven() {
       conds = old ? conds.map((c) => (c === old ? cond : c)) : [...conds, cond];
     }
   } catch (e) { g.err = e.message; return renderFigureInfo(); }
+  g.busy = true; renderFigureInfo();
+  const before = state;
+  await paintFirst();
+  g.busy = false;
+  if (ui.given !== g || state !== before) return renderFigureInfo(); // пока ждали, задачу сменили
   const r = solveConds(state.spec, items, conds);
   if (r.error) { g.err = r.error; return renderFigureInfo(); }
   commit();
@@ -691,8 +697,7 @@ document.addEventListener('input', (e) => { if ('given' in e.target.dataset) { u
 document.addEventListener('submit', (e) => {
   if (!e.target.matches('[data-givenform]')) return;
   e.preventDefault();
-  addGiven();
-  $('[data-given]')?.focus();
+  addGiven().then(() => $('[data-given]')?.focus());
 });
 
 function condsList() {
@@ -720,17 +725,20 @@ function fitForm(owner) {
     <label class="field"><span>${angle ? 'Угол по условию (в градусах или значение функции)' : 'Значение по условию задачи'}</span><input data-fitval value="${esc(f.text)}" placeholder="${esc(ph)}" spellcheck="false" autocomplete="off"></label>
     ${choices.length ? `<label class="field"><span>Какой размер неизвестен (его и найдём)</span><select data-fitmode>${choices.map(([k, t]) => `<option value="${esc(k)}"${k === f.unknown ? ' selected' : ''}>${esc((k === UNIT ? t : rlNow(t)) + (free.has(k) ? ' (?)' : ''))}</option>`).join('')}</select></label>`
     : '<p class="err">Все размеры уже ищутся по другим условиям — удалите одно из них или задайте размер вручную.</p>'}
-    <div class="row">${choices.length ? `<button type="submit">${editing ? 'Сохранить' : 'Добавить условие'}</button>` : ''}${editing ? '<button type="button" data-fitdel>Удалить</button>' : ''}<button type="button" data-fitcancel>Отмена</button></div>
+    <div class="row">${choices.length ? `<button type="submit"${f.busy ? ' disabled' : ''}>${f.busy ? 'Ищем…' : editing ? 'Сохранить' : 'Добавить условие'}</button>` : ''}${editing ? '<button type="button" data-fitdel>Удалить</button>' : ''}<button type="button" data-fitcancel>Отмена</button></div>
     ${f.err ? `<p class="err">${esc(f.err)}</p>` : ''}
     <p class="fine">Остальные размеры — данные: они не меняются. Можно добавить несколько условий, у каждого — своё неизвестное.</p>
   </form>`;
 }
 
+/** Дать браузеру нарисовать «Ищем…» до долгого подбора: невыполнимое условие перебирается до секунды и дольше */
+const paintFirst = () => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok, 0)));
+
 function renderFit() { renderFigureInfo(); renderResults(); $('[data-fitform] [data-fitval]')?.focus(); }
 
-function applyFit() {
+async function applyFit() {
   const f = ui.fit;
-  if (!f || !f.unknown) return;
+  if (!f || !f.unknown || f.busy) return;
   const [owner, key] = f.key.split('|');
   const old = condOf(f.key);
   const cond = {
@@ -738,6 +746,11 @@ function applyFit() {
     target: owner === 'figure' ? { src: 'figure', key } : { src: 'item', id: owner, idx: +key, word: f.word },
   };
   const conds = old ? state.conds.map((c) => (c === old ? cond : c)) : [...state.conds, cond];
+  f.busy = true; renderFit();
+  const before = state;
+  await paintFirst();
+  f.busy = false;
+  if (ui.fit !== f || state !== before) return renderFit(); // форму закрыли или задачу сменили
   const r = solveConds(state.spec, state.items, conds);
   if (r.error) { f.err = r.error; renderFit(); return; }
   commit();

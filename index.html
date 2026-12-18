@@ -44,9 +44,10 @@
   <main class="stage">
     <div class="sheet">
       <div id="hint" class="hint" hidden></div>
-      <svg id="view" role="img" aria-label="Чертёж фигуры"></svg>
+      <svg id="view" tabindex="0" role="application" aria-roledescription="чертёж" aria-label="Чертёж фигуры. Стрелки поворачивают его, плюс и минус меняют масштаб, ноль возвращает исходный вид"></svg>
       <p class="gesture"><span class="by-mouse">Тяните — вращение, колесо — масштаб</span><span class="by-touch">Ведите пальцем — вращение, двумя пальцами — масштаб</span></p>
       <div id="toast" class="toast" role="status" hidden></div>
+      <div id="sr" class="sr-only" role="status" aria-live="polite"></div>
     </div>
     <div class="viewbar">
       <label title="Насколько плотно закрашены грани">Грани

@@ -98,3 +98,31 @@ export function decodeState(code) {
     return validState(JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)))));
   } catch { return null; }
 }
+
+/**
+ * История отмены для localStorage: снимки состояния (строки JSON) вставляются как есть, без повторного
+ * экранирования. Если всё не влезает в maxChars, отбрасываем самые старые шаги назад, потом самые дальние вперёд.
+ */
+export function packHistory(past, future, maxChars) {
+  let p = past.slice(), f = future.slice();
+  const size = () => p.reduce((s, x) => s + x.length + 1, 0) + f.reduce((s, x) => s + x.length + 1, 0) + 40;
+  while (size() > maxChars && p.length) p.shift();
+  while (size() > maxChars && f.length) f.shift();
+  return `{"version":${VERSION},"past":[${p.join(',')}],"future":[${f.join(',')}]}`;
+}
+
+/** Обратно: каждый снимок проверяется так же, как задача из ссылки; испорченные пропускаем */
+export function unpackHistory(text) {
+  const out = { past: [], future: [] };
+  let data;
+  try { data = JSON.parse(text); } catch { return out; }
+  if (!isObj(data)) return out;
+  for (const k of ['past', 'future']) {
+    if (!Array.isArray(data[k])) continue;
+    for (const s of data[k]) {
+      const r = validState(s);
+      if (r) out[k].push(JSON.stringify(r.state));
+    }
+  }
+  return out;
+}

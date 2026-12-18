@@ -7,9 +7,9 @@ import { netSvg } from './net.js';
 import { EXAMPLES } from './examples.js';
 import { esc, floatPlanes } from './util.js';
 import { toFloat } from '../math/vec.js';
-import { validState, encodeState as encodeTask, decodeState, packState } from './state.js';
+import { validState, encodeState as encodeTask, decodeState, packState, packHistory, unpackHistory } from './state.js';
 import { publicLink, issueUrl } from './feedback.js';
-import { $, app, ui, view, hooks, history, future, commit, resetUi, evalNow, toolsNow } from './store.js';
+import { $, app, ui, view, hooks, hist, HISTORY_LIMIT, commit, resetUi, evalNow, toolsNow } from './store.js';
 import { buildScene, COLORS, SECTIONS } from './scene.js';
 import { renderFigure, renderFigureInfo } from './figure.js';
 import { renderTools, renderHint, cancelTool } from './tools.js';
@@ -18,11 +18,30 @@ import { solveIfNeeded, updateDeps } from './conditions.js';
 import { download, exportSvg, exportPng } from './export.js';
 import { announce, toast } from './notify.js';
 
-const STORE = 'facets.v1';
+const STORE = 'facets.v1', HISTORY = 'facets.v1.history';
+const HISTORY_CHARS = 1_000_000; // localStorage вмещает около 5 млн символов на сайт
 
 const freshState = (ex) => validState(structuredClone(ex.state)).state;
 
-app.state = fromHash() || load() || freshState(EXAMPLES[0]);
+const linked = fromHash(), stored = load();
+app.state = linked || stored || freshState(EXAMPLES[0]);
+restoreHistory();
+
+/**
+ * История отмены переживает перезагрузку. Если открыли ссылку на задачу, прежняя работа становится
+ * шагом назад: одно «Отменить» — и она вернулась.
+ */
+function restoreHistory() {
+  let saved;
+  try { saved = unpackHistory(localStorage.getItem(HISTORY)); } catch { return; }
+  hist.past.push(...saved.past);
+  if (!linked) hist.future.push(...saved.future);
+  else if (stored && JSON.stringify(packState(stored)) !== JSON.stringify(packState(linked))) {
+    hist.past.push(JSON.stringify(stored));
+    hist.version++; // записать: после перезагрузки адрес уже без ссылки, а шаг назад должен остаться
+  }
+  hist.past.splice(0, hist.past.length - HISTORY_LIMIT);
+}
 
 /** Проверенное состояние или null; о выброшенных испорченных построениях сообщаем */
 function valid(s, where) {
@@ -31,19 +50,29 @@ function valid(s, where) {
   return r?.state ?? null;
 }
 function load() { try { return valid(JSON.parse(localStorage.getItem(STORE)), 'Сохранённая задача'); } catch { return null; } }
-function save() { try { localStorage.setItem(STORE, JSON.stringify(app.state)); } catch { /* хранилище недоступно */ } }
+let savedVersion = 0; // историю записываем, только когда она изменилась, а не на каждом шаге ползунка
+function save() {
+  try { localStorage.setItem(STORE, JSON.stringify(app.state)); } catch { /* хранилище недоступно */ }
+  if (hist.version === savedVersion) return;
+  savedVersion = hist.version;
+  for (const limit of [HISTORY_CHARS, HISTORY_CHARS / 4]) {
+    try { localStorage.setItem(HISTORY, packHistory(hist.past, hist.future, limit)); return; } catch { /* не влезло — попробуем короче */ }
+  }
+}
 function undo() {
-  if (!history.length) return;
-  future.push(JSON.stringify(app.state));
-  app.state = JSON.parse(history.pop());
+  if (!hist.past.length) return;
+  hist.future.push(JSON.stringify(app.state));
+  app.state = JSON.parse(hist.past.pop());
+  hist.version++;
   resetUi(); shownIds = null;
   refresh(true);
   announce('Действие отменено');
 }
 function redo() {
-  if (!future.length) return;
-  history.push(JSON.stringify(app.state));
-  app.state = JSON.parse(future.pop());
+  if (!hist.future.length) return;
+  hist.past.push(JSON.stringify(app.state));
+  app.state = JSON.parse(hist.future.pop());
+  hist.version++;
   resetUi(); shownIds = null;
   refresh(true);
   announce('Действие повторено');
@@ -79,8 +108,8 @@ function refresh(figureChanged = false) {
   renderHint();
   renderResults();
   announceNew();
-  $('#undo').disabled = !history.length;
-  $('#redo').disabled = !future.length;
+  $('#undo').disabled = !hist.past.length;
+  $('#redo').disabled = !hist.future.length;
   save();
 }
 hooks.refresh = refresh;

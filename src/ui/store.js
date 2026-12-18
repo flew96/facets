@@ -20,9 +20,16 @@ export const refresh = (figureChanged) => hooks.refresh(figureChanged);
 export const toolsNow = () => (app.solid?.round ? roundTools(app.solid.shape) : TOOLS);
 export const evalNow = () => (app.solid.round ? evaluateRound : evaluate)(app.solid, app.state.items);
 
-// Отмена и повтор: снимки состояния в JSON (не больше 100 шагов назад)
-export const history = [], future = [];
-export function commit() { history.push(JSON.stringify(app.state)); if (history.length > 100) history.shift(); future.length = 0; }
+// Отмена и повтор: снимки состояния в JSON (не больше 100 шагов назад). version растёт при каждом
+// изменении истории — по нему app.js понимает, что историю пора записать в localStorage.
+export const HISTORY_LIMIT = 100;
+export const hist = { past: [], future: [], version: 0 };
+export function commit() {
+  hist.past.push(JSON.stringify(app.state));
+  if (hist.past.length > HISTORY_LIMIT) hist.past.shift();
+  hist.future.length = 0;
+  hist.version++;
+}
 export function resetUi() { ui.tool = null; ui.picked = []; ui.steps = null; ui.fit = null; ui.unfolded.clear(); ui.solOpen.clear(); view.preview = null; }
 
 export function newId() { return 'i' + app.state.seq++; }

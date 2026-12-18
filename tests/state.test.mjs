@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validState, encodeState, decodeState, packState, VERSION } from '../src/ui/state.js';
+import { validState, encodeState, decodeState, packState, packHistory, unpackHistory, VERSION } from '../src/ui/state.js';
 import { issueUrl, publicLink, SITE } from '../src/ui/feedback.js';
 import { cutSolid } from '../src/ui/cut.js';
 import { EXAMPLES } from '../src/ui/examples.js';
@@ -104,4 +104,17 @@ test('испорченные поля фигуры из ссылки замен�
   assert.deepEqual([ok.base, ok.apex, ok.hmode, ok.names, ok.free, ok.unitVal], ['hex', '2', 'edge', ['A'], ['a'], '2']);
   // у куба основания нет
   assert.equal(validState({ spec: { kind: 'cube', base: 'tri', p: {} }, items: [] }).state.spec.base, null);
+});
+
+test('история отмены: упаковка, проверка при загрузке, ограничение размера', () => {
+  const snaps = EXAMPLES.slice(0, 4).map((e) => JSON.stringify(validState(structuredClone(e.state)).state));
+  const back = unpackHistory(packHistory(snaps.slice(0, 3), snaps.slice(3), 1e6));
+  assert.deepEqual(back, { past: snaps.slice(0, 3), future: snaps.slice(3) });
+  // не влезает — уходят самые старые шаги назад
+  const small = unpackHistory(packHistory(snaps.slice(0, 3), [], snaps[1].length + snaps[2].length + 50));
+  assert.deepEqual(small.past, snaps.slice(1, 3));
+  // испорченные снимки и мусор пропускаются
+  const bad = `{"past":[${snaps[0]},{"spec":{"kind":"nope"}},42],"future":"x"}`;
+  assert.deepEqual(unpackHistory(bad), { past: [snaps[0]], future: [] });
+  for (const junk of [null, '', 'не json', '[]']) assert.deepEqual(unpackHistory(junk), { past: [], future: [] });
 });

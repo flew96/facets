@@ -45,7 +45,7 @@
     <div class="sheet">
       <div id="hint" class="hint" hidden></div>
       <svg id="view" role="img" aria-label="Чертёж фигуры"></svg>
-      <p class="gesture">Тяните — вращение, колесо — масштаб</p>
+      <p class="gesture"><span class="by-mouse">Тяните — вращение, колесо — масштаб</span><span class="by-touch">Ведите пальцем — вращение, двумя пальцами — масштаб</span></p>
       <div id="toast" class="toast" role="status" hidden></div>
     </div>
     <div class="viewbar">
@@ -57,7 +57,8 @@
       <div class="acts">
         <button id="home">Исходный вид</button>
         <button id="show-net">Развёртка</button>
-        <button id="export-svg" title="Сохранить чертёж как картинку SVG">Картинка</button>
+        <button id="export-png" title="Сохранить чертёж картинкой PNG — для документа или сообщения">PNG</button>
+        <button id="export-svg" title="Сохранить чертёж в векторе SVG — для печати и редактирования">SVG</button>
       </div>
     </div>
   </main>
@@ -66,6 +67,7 @@
     <header class="row">
       <h2>Результаты</h2>
       <button id="undo" class="ghost small" title="Ctrl+Z">Отменить</button>
+      <button id="redo" class="ghost small" title="Ctrl+Shift+Z">Повторить</button>
       <button id="clear" class="ghost small">Очистить</button>
     </header>
     <div id="results"></div>

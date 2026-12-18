@@ -12,7 +12,13 @@ const types = {
 };
 
 createServer(async (req, res) => {
-  const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([/\\])+/, '');
+  let path;
+  try {
+    path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([/\\])+/, '');
+  } catch {
+    // кривой %-код в адресе (например /%E0%A4%A) — иначе исключение роняет сервер
+    res.writeHead(400).end('Bad request'); return;
+  }
   const file = join(root, path || 'index.html');
   if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
   try {

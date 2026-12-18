@@ -270,6 +270,11 @@ export class View {
     this.svg.innerHTML = back.join('') + sph.join('') + polys.join('') + front.join('') + hid.join('') + vis.join('') + top.join('');
   }
 
+  /** Радиусы попадания в пикселях: палец толще курсора, поэтому на касаниях они больше */
+  _reach() {
+    return this._touch ? { point: 24, edge: 18, rim: 20, gen: 16 } : { point: 13, edge: 10, rim: 12, gen: 9 };
+  }
+
   /** Что находится под курсором: точка, ребро или грань */
   pick(x, y, mode = 'pt') {
     const S = this.scene, F = this._frame;
@@ -277,11 +282,12 @@ export class View {
     const { cx, cy, sc, d, r, u } = F;
     const P = (p) => [cx + dot(p, r) * sc, cy - dot(p, u) * sc];
     if (S.round) return this.pickRound(x, y, P, d);
+    const near = this._reach();
     if (mode === 'pt' || mode === 'plane') {
       let best = null;
       for (const p of this._pts) {
         const dist = Math.hypot(p.x - x, p.y - y);
-        if (dist < 13 && (!best || dist < best.dist)) best = { type: 'point', ref: p.ref, dist };
+        if (dist < near.point && (!best || dist < best.dist)) best = { type: 'point', ref: p.ref, dist };
       }
       if (best) return best;
       for (const [i, j] of S.locked ? [] : S.edges) {
@@ -290,7 +296,7 @@ export class View {
         if (l2 < 1) continue;
         const t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (y - a[1]) * ey) / l2));
         const dist = Math.hypot(a[0] + ex * t - x, a[1] + ey * t - y);
-        if (dist > 10) continue;
+        if (dist > near.edge) continue;
         const score = dist + (this.hiddenAt(mix(S.verts[i], S.verts[j], t), d) ? 7 : 0);
         if (!best || score < best.score) best = { type: 'edge', i, j, t, score };
       }
@@ -332,11 +338,11 @@ export class View {
    * или точка на образующей (образующие — тоже через 15°).
    */
   pickRound(x, y, P, d) {
-    const R = this.scene.round;
+    const R = this.scene.round, near = this._reach();
     let best = null;
     for (const p of this._pts) {
       const dist = Math.hypot(p.x - x, p.y - y);
-      if (dist < 13 && (!best || dist < best.dist)) best = { type: 'point', ref: p.ref, dist };
+      if (dist < near.point && (!best || dist < best.dist)) best = { type: 'point', ref: p.ref, dist };
     }
     if (best) return best;
     const at = (rho, z, k) => [rho * Math.cos((k * Math.PI) / 12), rho * Math.sin((k * Math.PI) / 12), z];
@@ -344,7 +350,7 @@ export class View {
     for (const [z, rho, base] of rims) {
       for (let k = 0; k < 24; k++) {
         const p = at(rho, z, k), q = P(p), dist = Math.hypot(q[0] - x, q[1] - y);
-        if (dist > 12) continue;
+        if (dist > near.rim) continue;
         const score = dist + (this.hiddenAt(p, d) ? 7 : 0);
         if (!best || score < best.score) best = { type: 'circ', base, k, p, score };
       }
@@ -356,7 +362,7 @@ export class View {
       if (l2 < 1) continue;
       const t = Math.max(0, Math.min(1, ((x - a[0]) * ex + (y - a[1]) * ey) / l2));
       const dist = Math.hypot(a[0] + ex * t - x, a[1] + ey * t - y);
-      if (dist > 9) continue;
+      if (dist > near.gen) continue;
       const score = dist + (this.hiddenAt(mix(a3, b3, t), d) ? 7 : 0);
       if (!best || score < best.score) best = { type: 'gen', k, t, a: a3, b: b3, score };
     }
@@ -364,18 +370,29 @@ export class View {
   }
 
   animateTo(yaw, pitch) {
+    this.stopAnimation();
     const y0 = this.yaw, p0 = this.pitch;
     let dy = (yaw - y0) % (2 * Math.PI);
     if (dy > Math.PI) dy -= 2 * Math.PI;
     if (dy < -Math.PI) dy += 2 * Math.PI;
+    if (globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      this.yaw = y0 + dy; this.pitch = pitch; this.invalidate();
+      return;
+    }
     const t0 = performance.now();
     const step = (now) => {
       const t = Math.min(1, (now - t0) / 420), e = t * t * (3 - 2 * t);
       this.yaw = y0 + dy * e; this.pitch = p0 + (pitch - p0) * e;
       this.render();
-      if (t < 1) requestAnimationFrame(step);
+      this._anim = t < 1 ? requestAnimationFrame(step) : 0;
     };
-    requestAnimationFrame(step);
+    this._anim = requestAnimationFrame(step);
+  }
+
+  /** Остановить поворот на месте: иначе он перебивает вращение рукой */
+  stopAnimation() {
+    if (this._anim) cancelAnimationFrame(this._anim);
+    this._anim = 0;
   }
 
   /** Повернуть чертёж так, чтобы смотреть вдоль нормали n (плоскость — «в лоб») */
@@ -393,16 +410,19 @@ export class View {
     const local = (e) => { const b = svg.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
     svg.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse') ptrs.clear(); // на случай потерянного pointerup
+      this._touch = e.pointerType === 'touch';
       try { svg.setPointerCapture(e.pointerId); } catch { /* указатель уже отпущен */ }
       ptrs.set(e.pointerId, [e.clientX, e.clientY]);
       if (ptrs.size === 1) moved = 0;
       if (ptrs.size === 2) { const [a, b] = [...ptrs.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); moved = 99; }
     });
     svg.addEventListener('pointermove', (e) => {
+      this._touch = e.pointerType === 'touch';
       const prev = ptrs.get(e.pointerId);
       if (!prev) { this.onHover?.(...local(e)); return; }
       ptrs.set(e.pointerId, [e.clientX, e.clientY]);
       if (ptrs.size === 2) {
+        this.stopAnimation();
         const [a, b] = [...ptrs.values()];
         const dist = Math.hypot(a[0] - b[0], a[1] - b[1]);
         if (pinch) this.zoom = Math.max(0.3, Math.min(6, (this.zoom * dist) / pinch));
@@ -411,6 +431,7 @@ export class View {
         const dx = e.clientX - prev[0], dy = e.clientY - prev[1];
         moved += Math.abs(dx) + Math.abs(dy);
         if (moved < 4) return;
+        this.stopAnimation();
         this.yaw -= dx * 0.008;
         this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch + dy * 0.008));
         this.preview = null;

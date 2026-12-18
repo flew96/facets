@@ -111,7 +111,7 @@ button:disabled { opacity: .4; cursor: default; }
 button.primary { background: var(--ink); border-color: var(--ink); color: var(--panel); }
 button.primary:hover { background: color-mix(in srgb, var(--ink) 86%, var(--panel)); }
 button.ghost { background: transparent; border-color: transparent; color: var(--ink-2); }
-button.ghost:hover { background: var(--raised); color: var(--ink); }
+button.ghost:hover:not(:disabled) { background: var(--raised); color: var(--ink); }
 button.small { min-height: 28px; padding: 0 8px; font-size: 12px; white-space: nowrap; }
 /* кнопка-значок */
 button.ib { width: 28px; min-height: 28px; padding: 0; background: transparent; border-color: transparent; color: var(--muted); flex: none; }
@@ -200,6 +200,7 @@ dd b { font: 400 17px/22px var(--math); color: var(--ink); overflow-wrap: anywhe
 #view { flex: 1; width: 100%; min-height: 0; touch-action: none; cursor: grab; user-select: none; display: block; }
 #view:active { cursor: grabbing; }
 .gesture { position: absolute; right: 16px; bottom: 12px; font-size: 12px; line-height: 16px; color: var(--muted); pointer-events: none; }
+.gesture .by-touch { display: none; }
 
 .hint {
   position: absolute; top: 16px; left: 16px; right: 16px; z-index: 2;
@@ -420,4 +421,6 @@ dialog#fb { width: min(520px, 94vw); }
 /* без клавиатуры подсказка про Esc не нужна */
 @media (hover: none) {
   .hint .esc { display: none; }
+  .gesture .by-mouse { display: none; }
+  .gesture .by-touch { display: inline; }
 }

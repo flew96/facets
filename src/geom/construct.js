@@ -76,6 +76,12 @@ const row = (S, k, val, deg = 0) => {
 const lenStr = (S, val) => fmtVal(val, unitStr(S.unit, 1));
 const text = (k, v) => ({ k, v, a: '' });
 
+/**
+ * Ожидаемые ошибки («точки на одной прямой», «деление на ноль») бросаются как обычный Error
+ * с понятным текстом. TypeError, RangeError и прочие наследники — это баги программы.
+ */
+const isBug = (e) => !(e instanceof Error) || e.constructor !== Error;
+
 export function evaluate(solid, items, handlers = EVAL) {
   const points = new Map();
   const used = new Set(solid.names);
@@ -111,10 +117,16 @@ export function evaluate(solid, items, handlers = EVAL) {
     try {
       if (!handlers[it.kind]) throw new Error('Это построение неприменимо к выбранной фигуре.');
       res = handlers[it.kind](it, ctx);
-    } catch (e) { res = { error: e.message }; }
+    } catch (e) {
+      if (isBug(e)) console.error(`Построение ${it.kind} (${it.id}):`, e);
+      res = { error: isBug(e) ? 'Внутренняя ошибка программы — построение не выполнено. Сообщите, пожалуйста, об ошибке.' : e.message };
+    }
     const full = { rows: [], notes: [], draw: {}, ...res };
     // где построение пересекает рёбра, грани и прежние построения — сразу ставим точки
-    try { markCrossings(it, ctx, full, POINT_POOL); } catch { /* без точек пересечения построение всё равно верно */ }
+    try { markCrossings(it, ctx, full, POINT_POOL); } catch (e) {
+      // без точек пересечения построение всё равно верно, но баг молча прятать не стоит
+      if (isBug(e)) console.error(`Точки пересечения для ${it.kind} (${it.id}):`, e);
+    }
     ctx.results.set(it.id, full);
   }
   return ctx;

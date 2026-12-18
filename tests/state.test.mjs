@@ -86,3 +86,22 @@ test('ссылка на точку пересечения: построение 
   assert.equal(validState({ spec, items: [a, b, u], seq: 5 }).dropped, 0);
   assert.equal(validState({ spec, items: [b, u], seq: 5 }).dropped, 1);
 });
+
+test('испорченные поля фигуры из ссылки заменяются на стандартные', () => {
+  const spec = {
+    kind: 'pyramid', base: 'zzz', apex: { x: 1 }, tilt: 7, hmode: 'nope',
+    p: { a: 2, h: '3', b: { evil: true } }, names: [1, 2], free: 'h', unitVal: 5,
+  };
+  const { state } = validState({ spec, items: [] });
+  assert.equal(state.spec.base, 'sq');
+  assert.equal(state.spec.apex, 'center');
+  assert.equal(state.spec.tilt, 'right');
+  assert.equal(state.spec.hmode, 'h');
+  assert.deepEqual(state.spec.p, { a: '2', h: '3' });
+  for (const k of ['names', 'free', 'unitVal']) assert.equal(k in state.spec, false, k);
+  // хорошие значения не трогаем
+  const ok = validState({ spec: { kind: 'pyramid', base: 'hex', apex: '2', hmode: 'edge', p: { a: '1' }, names: ['A'], free: ['a'], unitVal: '2' }, items: [] }).state.spec;
+  assert.deepEqual([ok.base, ok.apex, ok.hmode, ok.names, ok.free, ok.unitVal], ['hex', '2', 'edge', ['A'], ['a'], '2']);
+  // у куба основания нет
+  assert.equal(validState({ spec: { kind: 'cube', base: 'tri', p: {} }, items: [] }).state.spec.base, null);
+});

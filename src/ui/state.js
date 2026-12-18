@@ -1,6 +1,6 @@
 // Состояние задачи: проверка того, что пришло из ссылки, файла или localStorage, и упаковка в ссылку.
 // Здесь нет обращений к DOM — модуль проверяется тестами в Node.
-import { KINDS } from '../geom/solids.js';
+import { KINDS, BASES, defaultSpec } from '../geom/solids.js';
 import { ownersOf } from '../geom/construct.js';
 
 export const VERSION = 1;
@@ -38,6 +38,31 @@ function cleanConds(conds, ids) {
     && (c.target.src === 'figure' ? isStr(c.target.key) : c.target.src === 'item' && ids.has(c.target.id)));
 }
 
+const isStrArr = (x) => Array.isArray(x) && x.every(isStr);
+
+/**
+ * Поля фигуры, которые читает solids.js. Неизвестное основание или режим из чужой ссылки
+ * иначе роняют построение где-то в глубине (BASES[s.base].params от undefined).
+ */
+function cleanSpec(spec) {
+  const def = defaultSpec(spec.kind);
+  const out = { ...spec };
+  out.base = def.base && BASES[spec.base] ? spec.base : def.base;
+  out.apex = spec.apex === 'center' || spec.apex === 'custom' || (typeof spec.apex === 'string' && /^\d{1,2}$/.test(spec.apex)) ? spec.apex : def.apex;
+  out.tilt = spec.tilt === 'oblique' ? 'oblique' : def.tilt;
+  out.hmode = spec.hmode === 'edge' ? 'edge' : def.hmode;
+  // размеры — строки вида «3/2», «2√3»; числа превращаем в строки, прочее отбрасываем
+  out.p = {};
+  for (const [k, v] of Object.entries(spec.p)) {
+    if (typeof v === 'string') out.p[k] = v;
+    else if (Number.isFinite(v)) out.p[k] = String(v);
+  }
+  if (!isStrArr(spec.names)) delete out.names;
+  if (!isStrArr(spec.free)) delete out.free;
+  if (typeof spec.unitVal !== 'string') delete out.unitVal;
+  return out;
+}
+
 /**
  * Проверяет и дополняет состояние задачи. Возвращает null, если это не задача вовсе;
  * испорченные построения и условия отбрасываются, их число — в поле dropped (в состояние не сохраняется).
@@ -45,6 +70,7 @@ function cleanConds(conds, ids) {
 export function validState(s) {
   if (!isObj(s) || !isObj(s.spec) || !KINDS[s.spec.kind] || !isObj(s.spec.p) || !Array.isArray(s.items)) return null;
   const m = migrate(s);
+  m.spec = cleanSpec(m.spec);
   const { items, ids, dropped } = cleanItems(m.items);
   const conds = cleanConds(m.conds, ids);
   const lostConds = (Array.isArray(m.conds) ? m.conds.length : 0) - conds.length;

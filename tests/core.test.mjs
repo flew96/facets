@@ -569,3 +569,17 @@ test('точка пересечения на продолжении: перпе�
     assert.ok(S.planes.every((pl) => dot(pl.n, p.pos).cmp(pl.d) <= 0));
   }
 });
+
+test('баг в построении не выдаётся за геометрическую ошибку', (t) => {
+  const S = solid('cube');
+  const logged = [];
+  t.mock.method(console, 'error', (...a) => logged.push(a));
+  const handlers = {
+    oops() { return undefined.x; }, // TypeError
+    geo() { throw new Error('Точки лежат на одной прямой'); },
+  };
+  const ctx = evaluate(S, [{ id: 'a', kind: 'oops' }, { id: 'b', kind: 'geo' }], handlers);
+  assert.match(ctx.results.get('a').error, /Внутренняя ошибка/);
+  assert.equal(ctx.results.get('b').error, 'Точки лежат на одной прямой');
+  assert.equal(logged.length, 1, 'в консоль попадает только баг');
+});

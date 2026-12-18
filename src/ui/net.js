@@ -4,8 +4,8 @@
 
 import { esc, dot, sub, cross, unit } from './util.js';
 
-/** Для каждой грани — отображение точки грани (3D) в плоскость развёртки */
-function unfold(verts, faces, planes) {
+/** Для каждой грани — отображение точки грани (3D) в плоскость развёртки (экспорт — для тестов) */
+export function unfold(verts, faces, planes) {
   const centroid = (f) => [0, 1, 2].map((k) => f.reduce((s, i) => s + verts[i][k], 0) / f.length);
   const maps = new Array(faces.length).fill(null);
   const frame = (o3, e1, e2, o2, a1, a2) => (p) => {

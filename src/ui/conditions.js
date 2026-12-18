@@ -1,9 +1,10 @@
 // Условия задачи: «площадь сечения = 12» или «HA = √2» вместо размера — фигура подстраивается.
-import { UNIT, fittable, solveConds, unknownChoices, relevantItems, condsStatus, freeDeps } from '../geom/fit.js';
+import { UNIT, fittable, unknownChoices, relevantItems, condsStatus, freeDeps } from '../geom/fit.js';
 import { KINDS, specUnit, relabel, subscript } from '../geom/solids.js';
 import { $, app, ui, refresh, commit, newId, nextColor } from './store.js';
 import { COLORS } from './scene.js';
 import { toast } from './notify.js';
+import { solveInBackground } from './solver.js';
 import { esc, helpHtml } from './util.js';
 import { icon } from './icons.js';
 
@@ -13,7 +14,7 @@ const help = (key, summary, body) => helpHtml(key, summary, body, ui.helpOpen.ha
 // Величина из условия («площадь сечения = 12») + искомый размер. Условия хранятся в app.state.conds
 // и решаются вместе при каждом изменении данных размеров; искомые размеры пишутся в app.state.spec.p.
 
-let solvedKey = null, condError = null;
+let solvedKey = null, condError = null, solving = false;
 
 /** Ключ всего, от чего зависит решение (без самих искомых — иначе решение меняло бы ключ) */
 function condKey() {
@@ -23,20 +24,35 @@ function condKey() {
   return JSON.stringify([rest, known, app.state.conds.map((c) => [c.target, c.text, c.unknown]), relevantItems(app.state.items, app.state.conds).map((it) => [it.id, it.def, it.refs])]);
 }
 
-/** Пересчитывает искомые размеры, если изменились данные; true — если фигура изменилась */
+/**
+ * Если изменились данные, заново подбирает искомые размеры — в фоне (solver.js): страница рисуется сразу
+ * с прежними значениями и пометкой «подбираем», а когда ответ готов и данные не успели измениться — ещё раз.
+ */
 export function solveIfNeeded() {
-  if (!app.state.conds?.length) { condError = null; solvedKey = null; return false; }
-  if (app.sliding) return false; // пока тянут ползунок, не решаем — решим, когда отпустят
+  if (!app.state.conds?.length) { condError = null; solvedKey = null; solving = false; return; }
+  if (app.sliding) return; // пока тянут ползунок, не решаем — решим, когда отпустят
   const key = condKey();
-  if (key === solvedKey) return false;
-  solvedKey = key;
-  const r = solveConds(app.state.spec, app.state.items, app.state.conds);
-  if (r.error) { condError = r.error; return false; }
-  condError = null;
-  const changed = JSON.stringify(r.spec) !== JSON.stringify(app.state.spec);
-  app.state.spec = r.spec;
-  return changed;
+  if (key === solvedKey) return;
+  solvedKey = key; solving = true;
+  const { spec, items, conds } = app.state;
+  solveInBackground(spec, items, conds).then((r) => {
+    if (solvedKey !== key) return; // уже ищем для других данных
+    if (!r) { solvedKey = null; solving = false; return; } // прерван подбором из формы — она перерисует сама
+    if (condKey() !== key) return; // данные изменились, пока искали (тянут ползунок) — решим, когда отпустят
+    solving = false;
+    let changed = false;
+    if (r.error) condError = r.error;
+    else {
+      condError = null;
+      changed = JSON.stringify(r.spec) !== JSON.stringify(app.state.spec);
+      app.state.spec = r.spec;
+    }
+    refresh(changed);
+  });
 }
+
+/** Снимок того, от чего зависит подбор из формы: ответ для устаревших данных не применяем */
+const taskKey = () => JSON.stringify([app.state.spec, app.state.items, app.state.conds, app.state.seq]);
 
 // Незаданные («?») размеры, которые не ищутся ни одним условием: проверяем, какие ответы от них зависят
 let depsKey = null, deps = null;
@@ -174,11 +190,10 @@ async function addGiven() {
     }
   } catch (e) { g.err = e.message; return refresh(); }
   g.busy = true; refresh();
-  const before = app.state;
-  await paintFirst();
+  const before = taskKey();
+  const r = await solveInBackground(app.state.spec, items, conds);
   g.busy = false;
-  if (ui.given !== g || app.state !== before) return refresh(); // пока ждали, задачу сменили
-  const r = solveConds(app.state.spec, items, conds);
+  if (!r || ui.given !== g || taskKey() !== before) return refresh(); // пока искали, задачу изменили — ответ устарел
   if (r.error) { g.err = r.error; return refresh(); }
   commit();
   app.state.items = items; app.state.conds = conds; app.state.seq = seq; app.state.spec = r.spec;
@@ -201,6 +216,7 @@ function condsList() {
   const found = conds.map((c) => `${esc(unknownLabel(c.unknown))} = <b>${esc(c.unknown === UNIT ? app.state.spec.unitVal || '?' : app.state.spec.p[c.unknown] ?? '?')}</b>`).join(', ');
   return `<div class="conds"><h4>Условия задачи</h4><ul>${conds.map((c, i) => `<li class="${status[i] ? 'ok' : 'bad'}"><span class="cstat" aria-hidden="true">${icon(status[i] ? 'check' : 'x')}</span><span>${esc(condLabel(c))} = <b>${esc(c.deg === 'angle' && /^\d+$/.test(c.text.trim()) ? c.text.trim() + '°' : c.text)}</b></span><button data-conddel="${esc(c.id)}" class="ib" title="Удалить условие" aria-label="Удалить условие">${icon('x')}</button></li>`).join('')}</ul>`
     + `<p class="fine">Ищем: ${found}${conds.length > 1 ? ' — все условия решаются вместе' : ''}.</p>`
+    + (solving ? '<p class="fine">Подбираем размеры под условия…</p>' : '')
     + (condError ? `<p class="err">${esc(condError)}</p>` : '')
     + '</div>';
 }
@@ -225,9 +241,6 @@ export function fitForm(owner) {
   </form>`;
 }
 
-/** Дать браузеру нарисовать «Ищем…» до долгого подбора: невыполнимое условие перебирается до секунды и дольше */
-const paintFirst = () => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok, 0)));
-
 /** Перерисовать с открытой формой условия и вернуть в неё фокус */
 function renderFit() { refresh(); $('[data-fitform] [data-fitval]')?.focus(); }
 
@@ -242,11 +255,10 @@ async function applyFit() {
   };
   const conds = old ? app.state.conds.map((c) => (c === old ? cond : c)) : [...app.state.conds, cond];
   f.busy = true; renderFit();
-  const before = app.state;
-  await paintFirst();
+  const before = taskKey();
+  const r = await solveInBackground(app.state.spec, app.state.items, conds);
   f.busy = false;
-  if (ui.fit !== f || app.state !== before) return renderFit(); // форму закрыли или задачу сменили
-  const r = solveConds(app.state.spec, app.state.items, conds);
+  if (!r || ui.fit !== f || taskKey() !== before) return renderFit(); // форму закрыли или задачу изменили — ответ устарел
   if (r.error) { f.err = r.error; renderFit(); return; }
   commit();
   app.state.spec = r.spec;
